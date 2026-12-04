@@ -1,0 +1,33 @@
+name: deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: true
+
+jobs:
+  firebase:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: amoungas.zip を展開
+        run: |
+          if [ -f amoungas.zip ]; then unzip -o -q amoungas.zip; else echo "amoungas.zip が見つかりません"; ls -la; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: ビルド
+        run: node tools/build-firebase.mjs
+      - name: firebase-tools を入れる
+        run: npm i -g firebase-tools@13
+      - name: サービスアカウント鍵を書き出す
+        run: printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: デプロイ（hosting + database）
+        run: firebase deploy --only hosting,database --project keika-wolf --non-interactive
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
